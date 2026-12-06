@@ -27,7 +27,7 @@ const app = express();
 
 // Enable CORS
 app.use(cors({
-  origin: ['http://localhost:8080', 'http://localhost:5173', 'http://localhost:3000', 'https://crm-tool-beta.vercel.app'],
+  origin: ['http://localhost:8080', 'http://localhost:5173', 'http://localhost:3000'],
   credentials: true,
 }));
 
@@ -64,9 +64,13 @@ app.use('/api/supplier-contacts', supplierContactRoutes);
 app.use('/api/products', productRoutes);
 
 // Start server
+
 const PORT = process.env.PORT || 5000;
+
 const server = http.createServer(app);
+
 initRealtime(server);
-server.listen(PORT, () => {
+
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
 });

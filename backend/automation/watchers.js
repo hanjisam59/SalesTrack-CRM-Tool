@@ -7,6 +7,9 @@ const Orders = require('../models/SalesOrder');
 const AutomationLog = require('../models/AutomationLog');
 const { emitAutomation } = require('../utils/realtime');
 
+const watcherStates = new Map();
+let middlewareFallbackInitialized = false;
+
 function log(action, payload = {}) {
   try {
     const entry = new AutomationLog(payload);
@@ -46,6 +49,9 @@ async function updateOpportunityForQuoteStatus(quote) {
 }
 
 function initMiddlewareFallback() {
+  if (middlewareFallbackInitialized) return;
+  middlewareFallbackInitialized = true;
+
   // Lead hooks
   try {
     Lead.schema.post('save', async function(doc) {
@@ -99,6 +105,71 @@ function initMiddlewareFallback() {
   } catch (_) {}
 
   log('WatcherFallbackEnabled', { sourceCollection: 'init', sourceId: 'middleware' });
+}
+
+function startCollectionWatcher(collectionName, sourceCollection, onChange) {
+  let state = watcherStates.get(collectionName);
+  if (!state) {
+    state = { stream: null, restartTimer: null, retryCount: 0, resumeToken: null };
+    watcherStates.set(collectionName, state);
+  }
+  if (state.stream || state.restartTimer) return;
+
+  const scheduleReconnect = () => {
+    if (state.restartTimer) return;
+
+    const delay = Math.min(1000 * (2 ** state.retryCount), 30000);
+    state.retryCount += 1;
+    state.restartTimer = setTimeout(() => {
+      state.restartTimer = null;
+      startCollectionWatcher(collectionName, sourceCollection, onChange);
+    }, delay);
+    state.restartTimer.unref();
+  };
+
+  try {
+    const collection = mongoose.connection.collection(collectionName);
+    const pipeline = [
+      { $match: { operationType: { $in: ['insert', 'update', 'replace'] } } }
+    ];
+    const options = { fullDocument: 'updateLookup' };
+    if (state.resumeToken) options.resumeAfter = state.resumeToken;
+    const stream = collection.watch(pipeline, options);
+    state.stream = stream;
+
+    stream.on('change', (change) => {
+      state.retryCount = 0;
+      state.resumeToken = change._id;
+      Promise.resolve(onChange(change)).catch((err) => {
+        log('WatcherRuntimeError', {
+          sourceCollection,
+          sourceId: change.documentKey?._id?.toString?.() || 'stream',
+          details: { error: err?.message }
+        });
+      });
+    });
+    stream.on('error', (err) => {
+      if (state.stream === stream) state.stream = null;
+      log('WatcherRuntimeError', {
+        sourceCollection,
+        sourceId: 'stream',
+        details: { error: err?.message }
+      });
+      scheduleReconnect();
+    });
+    stream.on('close', () => {
+      if (state.stream === stream) state.stream = null;
+      log('WatcherClosed', { sourceCollection, sourceId: 'stream' });
+      scheduleReconnect();
+    });
+  } catch (err) {
+    log('WatcherInitError', {
+      sourceCollection,
+      sourceId: 'init',
+      details: { error: err?.message }
+    });
+    scheduleReconnect();
+  }
 }
 
 async function supportsChangeStreams() {
@@ -301,101 +372,36 @@ async function propagateOrderStatus(order) {
 }
 
 function initLeadWatcher() {
-  try {
-    const collection = mongoose.connection.collection('leads');
-    if (!collection) return;
-    const pipeline = [
-      { $match: { operationType: { $in: ['insert', 'update', 'replace'] } } }
-    ];
-    const changeStream = collection.watch(pipeline, { fullDocument: 'updateLookup' });
-    changeStream.on('error', (err) => {
-      log('WatcherRuntimeError', { sourceCollection: 'Lead', sourceId: 'stream', details: { error: err?.message } });
-    });
-    changeStream.on('close', () => {
-      log('WatcherClosed', { sourceCollection: 'Lead', sourceId: 'stream' });
-    });
-    changeStream.on('change', async (change) => {
-      try {
-        const doc = change.fullDocument;
-        if (!doc) return;
-        // Trigger when status becomes qualified OR on insert with qualified
-        if (String(doc.status).toLowerCase() === 'qualified') {
-          await ensureOpportunityForQualifiedLead(doc);
-        }
-      } catch (err) {
-        await log('Error', { sourceCollection: 'Lead', sourceId: change.documentKey?._id?.toString?.(), details: { error: err?.message } });
-      }
-    });
-  } catch (e) {
-    log('WatcherInitError', { sourceCollection: 'Lead', sourceId: 'init', details: { error: e?.message } });
-  }
+  startCollectionWatcher('leads', 'Lead', async (change) => {
+    const doc = change.fullDocument;
+    if (doc && String(doc.status).toLowerCase() === 'qualified') {
+      await ensureOpportunityForQualifiedLead(doc);
+    }
+  });
 }
 
 function initOpportunityWatcher() {
-  try {
-    const collection = mongoose.connection.collection('opportunities');
-    if (!collection) return;
-    const pipeline = [
-      { $match: { operationType: { $in: ['insert', 'update', 'replace'] } } }
-    ];
-    const changeStream = collection.watch(pipeline, { fullDocument: 'updateLookup' });
-    changeStream.on('change', async (change) => {
-      try {
-        const doc = change.fullDocument;
-        if (!doc) return;
-        await ensureQuoteForOpportunityPhase(doc);
-      } catch (err) {
-        await log('Error', { sourceCollection: 'Opportunity', sourceId: change.documentKey?._id?.toString?.(), details: { error: err?.message } });
-      }
-    });
-  } catch (e) {
-    log('WatcherInitError', { sourceCollection: 'Opportunity', sourceId: 'init', details: { error: e?.message } });
-  }
+  startCollectionWatcher('opportunities', 'Opportunity', async (change) => {
+    if (change.fullDocument) {
+      await ensureQuoteForOpportunityPhase(change.fullDocument);
+    }
+  });
 }
 
 function initQuoteWatcher() {
-  try {
-    const collection = mongoose.connection.collection('quotes');
-    if (!collection) return;
-    const pipeline = [
-      { $match: { operationType: { $in: ['insert', 'update', 'replace'] } } }
-    ];
-    const changeStream = collection.watch(pipeline, { fullDocument: 'updateLookup' });
-    changeStream.on('change', async (change) => {
-      try {
-        const doc = change.fullDocument;
-        if (!doc) return;
-        await ensureOrderForQuoteStatus(doc);
-        await updateOpportunityForQuoteStatus(doc);
-      } catch (err) {
-        await log('Error', { sourceCollection: 'Quote', sourceId: change.documentKey?._id?.toString?.(), details: { error: err?.message } });
-      }
-    });
-  } catch (e) {
-    log('WatcherInitError', { sourceCollection: 'Quote', sourceId: 'init', details: { error: e?.message } });
-  }
+  startCollectionWatcher('quotes', 'Quote', async (change) => {
+    if (!change.fullDocument) return;
+    await ensureOrderForQuoteStatus(change.fullDocument);
+    await updateOpportunityForQuoteStatus(change.fullDocument);
+  });
 }
 
 function initOrderWatcher() {
-  try {
-    const collection = mongoose.connection.collection('orders');
-    if (!collection) return;
-    const pipeline = [
-      { $match: { operationType: { $in: ['insert', 'update', 'replace'] } } }
-    ];
-    const changeStream = collection.watch(pipeline, { fullDocument: 'updateLookup' });
-    changeStream.on('change', async (change) => {
-      try {
-        const doc = change.fullDocument;
-        if (!doc) return;
-        await propagateOrderStatus(doc);
-      } catch (err) {
-        await log('Error', { sourceCollection: 'Orders', sourceId: change.documentKey?._id?.toString?.(), details: { error: err?.message } });
-      }
-    });
-  } catch (e) {
-    log('WatcherInitError', { sourceCollection: 'Orders', sourceId: 'init', details: { error: e?.message } });
-  }
+  startCollectionWatcher('orders', 'Orders', async (change) => {
+    if (change.fullDocument) {
+      await propagateOrderStatus(change.fullDocument);
+    }
+  });
 }
 
 async function initAutomation() {
