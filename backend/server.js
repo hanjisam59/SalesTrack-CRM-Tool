@@ -27,7 +27,7 @@ const app = express();
 
 // Enable CORS
 app.use(cors({
-  origin: ['http://localhost:8080', 'http://localhost:5173', 'http://localhost:3000'],
+  origin: ['http://localhost:8080', 'http://localhost:5173',  'https://salestrack-crm-tool-rnqv4t1oe-samarth-hanji-3809.vercel.app'],
   credentials: true,
 }));
 
@@ -48,6 +48,8 @@ app.get("/", (req, res) => {
 });
 
 // Routes
+app.use(cors(corsOptions));
+app.use(express.json());
 app.use("/api/accounts", AccountRoutes);
 app.use("/api/contacts", ContactRoutes);
 app.use('/api/leads', leadRoutes);
@@ -73,4 +75,11 @@ initRealtime(server);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
+});
+
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'OK',
+    message: 'CRM Backend is running'
+  });
 });
