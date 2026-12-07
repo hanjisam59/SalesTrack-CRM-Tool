@@ -86,6 +86,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+     
       - name: Build and push frontend image
         uses: docker/build-push-action@v6
         with:
@@ -94,8 +95,9 @@ jobs:
           build-args: |
             VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_FRONTEND_REPO }}:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_FRONTEND_REPO }}:${{ github.sha }}
+            samarthhanji17/crm-frontend:latest
+            samarthhanji17/crm-frontend:sha-${{ github.sha }}
+
 
   backend:
     name: Backend CI and Docker
@@ -129,11 +131,12 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+    
       - name: Build and push backend image
         uses: docker/build-push-action@v6
         with:
           context: ./backend
           push: ${{ github.event_name == 'push' }}
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_BACKEND_REPO }}:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/${{ vars.DOCKERHUB_BACKEND_REPO }}:${{ github.sha }}
+            samarthhanji17/crm-backend:latest
+            samarthhanji17/crm-backend:sha-${{ github.sha }}
