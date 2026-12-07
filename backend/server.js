@@ -65,6 +65,13 @@ app.use('/api/suppliers', supplierRoutes);
 app.use('/api/supplier-contacts', supplierContactRoutes);
 app.use('/api/products', productRoutes);
 
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'OK',
+    message: 'CRM Backend is running'
+  });
+});
+
 // Start server
 
 const PORT = process.env.PORT || 5000;
