@@ -25,27 +25,30 @@ permissions:
 
 jobs:
 
+  
   changes:
     name: Detect Changes
     runs-on: ubuntu-latest
+
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       backend: ${{ steps.filter.outputs.backend }}
 
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Detect changed folders
+      - name: Detect changed components
         id: filter
         uses: dorny/paths-filter@v3
         with:
           filters: |
             frontend:
               - 'frontend/**'
+              - '.github/workflows/**'
             backend:
               - 'backend/**'
-            - '.github/workflows/**'
+              - '.github/workflows/**'
 
   frontend:
     name: Frontend CI and Docker
