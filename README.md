@@ -91,7 +91,7 @@ Implemented a multi-container architecture to make the application portable and 
 
 | Service | Docker Hub Repository |
 |---|---|
-| Frontend | [Frontend Image]((https://hub.docker.com/repository/docker/samarthhanji17/crm-frontend)) |
+| Frontend | [ Frontend Image]((https://hub.docker.com/repository/docker/samarthhanji17/crm-frontend)) |
 | Backend | [ Backend Image](https://hub.docker.com/repository/docker/samarthhanji17/crm-backend) |
 
 ## ⚙️ CI/CD – GitHub Actions
@@ -222,8 +222,7 @@ SalesTrack-CRM-Tool/
 Engineering Student | Full-Stack Developer | Backend  Enthusiast
 
 - **GitHub:** [PROFILE URL](https://github.com/hanjisam59)
-- **LinkedIn:** YOUR_LINKEDIN_PROFILE_URL
-- **Docker Hub:** [PROFILE_URL](https://hub.docker.com/u/samarthhanji17)
+-- **Docker Hub:** [PROFILE_URL](https://hub.docker.com/u/samarthhanji17)
 
 ---
 
