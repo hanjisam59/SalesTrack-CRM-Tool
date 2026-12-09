@@ -91,7 +91,7 @@ Implemented a multi-container architecture to make the application portable and 
 
 | Service | Docker Hub Repository |
 |---|---|
-| Frontend | [ Frontend Image]((https://hub.docker.com/repository/docker/samarthhanji17/crm-frontend)) |
+| Frontend | [Frontend Image](https://hub.docker.com/repository/docker/samarthhanji17/crm-frontend) |
 | Backend | [ Backend Image](https://hub.docker.com/repository/docker/samarthhanji17/crm-backend) |
 
 ## ⚙️ CI/CD – GitHub Actions
